@@ -116,11 +116,13 @@ export default function ReadingExamPage() {
   };
 
   const handleExit = async () => {
-  if (window.confirm('Bạn có chắc chắn muốn thoát bài thi?')) {
-    await save();
-    navigate('/tests');
-  }
-};
+    if (window.confirm('Bạn có chắc chắn muốn thoát bài thi?')) {
+      const savePromise = save();
+      disable();
+      await savePromise;
+      navigate('/tests');
+    }
+  };
 
   if (!test) {
     return (

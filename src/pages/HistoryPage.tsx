@@ -4,13 +4,15 @@ import { Link } from 'react-router-dom';
 import attemptService from '@/services/attemptService';
 
 type AttemptHistoryItem = {
-  attemptId: number;
+  id?: number | string;
+  testId?: number | string;
   status?: string;
   title?: string;
   testTitle?: string;
   examTitle?: string;
   skill?: string;
   durationMinutes?: number;
+  timeSpentSeconds?: number;
   score?: number | string;
   bandScore?: number | string;
   overallBand?: number | string;
@@ -24,6 +26,12 @@ type AttemptHistoryItem = {
     title?: string;
     skill?: string;
   };
+};
+
+const formatDuration = (totalSeconds: number) => {
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
 };
 
 export default function HistoryPage() {
@@ -79,7 +87,7 @@ export default function HistoryPage() {
       : `${totalPracticeMinutes} phút`;
 
   // Helper định dạng tiêu đề, kỹ năng, trạng thái
-  const getTitle = (item: AttemptHistoryItem) => item.test?.title || item.title || 'Bài thi IELTS';
+  const getTitle = (item: AttemptHistoryItem) => item.test?.title || item.testTitle || 'Bài thi IELTS';
 
   const getSkill = (item: AttemptHistoryItem) => item.test?.skill || item.skill || 'IELTS';
 
@@ -90,27 +98,30 @@ export default function HistoryPage() {
   };
 
   const formatDate = (item: AttemptHistoryItem) => {
-    const val = item.submittedAt || item.createdAt;
+    const val = item.submittedAt || item.startedAt;
     if (!val) return 'Chưa có thời gian';
     return new Date(val).toLocaleString('vi-VN');
   };
 
   // Xác định đường dẫn vào lại phòng thi hoặc xem kết quả
   const getActionUrl = (item: AttemptHistoryItem) => {
+    const attemptId = item.testId || item.id;
+    if (attemptId === undefined || attemptId === null || attemptId === '') return '/tests';
+
     const isInProgress = (item.status || '').toLowerCase() === 'in_progress';
     const skill = (item.skill || item.test?.skill || '').toLowerCase();
 
     if (isInProgress) {
-      if (skill === 'listening') return `/exam/listening?attemptId=${item.attemptId}`;
-      if (skill === 'speaking') return `/exam/speaking?attemptId=${item.attemptId}`;
-      if (skill === 'writing') return `/exam/writing?attemptId=${item.attemptId}`;
-      return `/exam/reading?attemptId=${item.attemptId}`;
+      if (skill === 'listening') return `/exam/listening?testId=${attemptId}`;
+      if (skill === 'speaking') return `/exam/speaking?testId=${attemptId}`;
+      if (skill === 'writing') return `/exam/writing?testId=${attemptId}`;
+      return `/exam/reading?testId=${attemptId}`;
     }
 
-    if (skill === 'listening') return `/exam/listening/result/${item.attemptId}`;
-    if (skill === 'speaking') return `/exam/speaking/result/${item.attemptId}`;
-    if (skill === 'writing') return `/exam/writing/result/${item.attemptId}`;
-    return `/result/${item.attemptId}`;
+    if (skill === 'listening') return `/exam/listening/result/${attemptId}`;
+    if (skill === 'speaking') return `/exam/speaking/result/${attemptId}`;
+    if (skill === 'writing') return `/exam/writing/result/${attemptId}`;
+    return `/result/${attemptId}`;
   };
 
   return (
@@ -162,9 +173,10 @@ export default function HistoryPage() {
               <div className="space-y-3">
                 {attempts.map((attempt) => {
                   const isInProgress = (attempt.status || '').toLowerCase() === 'in_progress';
+                  console.log('Attempt:', attempt, 'isInProgress:', isInProgress);
                   return (
                     <article
-                      key={attempt.attemptId}
+                      key={attempt.testId || attempt.id}
                       className="rounded-xl border border-gray-200 bg-gray-50 p-4 transition-colors hover:border-[#062962]/40 sm:p-5"
                     >
                       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -190,7 +202,7 @@ export default function HistoryPage() {
                           <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-gray-500">
                             <span className="inline-flex items-center gap-1.5">
                               <Clock3 size={15} />
-                              {attempt.durationMinutes ? `${attempt.durationMinutes} phút` : 'Thời lượng —'}
+                              {attempt.durationMinutes && attempt.timeSpentSeconds ? `${formatDuration(attempt.timeSpentSeconds)} / ${formatDuration(attempt.durationMinutes * 60)} phút` : 'Thời lượng —'}
                             </span>
                             <span>{formatDate(attempt)}</span>
                           </div>
@@ -200,14 +212,14 @@ export default function HistoryPage() {
                         <div className="flex items-center justify-between gap-4 border-t border-gray-100 pt-4 sm:shrink-0 sm:justify-end sm:border-0 sm:pt-0">
                           <div className="sm:text-right">
                             <p className="text-xs text-gray-500">Kết quả</p>
-                            <p className="mt-1 text-xl font-bold text-[#062962]">{getScoreText(attempt)}</p>
+                            <p className="mt-1 text-xl font-bold text-[#062962]">{isInProgress ? 'Chưa có' : getScoreText(attempt)}</p>
                           </div>
 
                           <Link
                             to={getActionUrl(attempt)}
                             className="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 px-3 py-2.5 text-sm font-semibold text-[#062962] transition-colors hover:border-[#062962] hover:bg-blue-50"
                           >
-                            {isInProgress ? 'Tiếp tục' : 'Xem kết quả'}
+                            {isInProgress ?  'Xem kết quả' : 'Tiếp tục'}
                             <ArrowRight size={15} />
                           </Link>
                         </div>

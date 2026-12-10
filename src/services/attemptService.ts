@@ -1,10 +1,21 @@
 import httpRequest from '@/utils/httpRequest';
 
 // Service phòng thi & làm bài theo api.md & tài_liệu_tích_hợp.md
+const startInFlight = new Map<string, Promise<any>>();
+
 const attemptService = {
-  // Bắt đầu làm bài thi (POST /attempts) - hỗ trợ { restart: true } để làm mới từ đầu
-  startAttempt: (data: { testId: number | string; mode?: string; customDurationMinutes?: number; restart?: boolean }) =>
-    httpRequest.post('/attempts', data),
+  // Bắt đầu làm bài thi (POST /attempts) - hỗ trợ { restart: true } để làm mới từ đầu.
+  // Các lời gọi giống hệt nhau đang chạy dở (React StrictMode chạy effect 2 lần) dùng chung 1 request,
+  // tránh tạo 2 attempt cho cùng một lần vào thi.
+  startAttempt: (data: { testId: number | string; mode?: string; customDurationMinutes?: number; restart?: boolean }) => {
+    const key = JSON.stringify(data);
+    const running = startInFlight.get(key);
+    if (running) return running;
+
+    const request = httpRequest.post('/attempts', data).finally(() => startInFlight.delete(key));
+    startInFlight.set(key, request);
+    return request;
+  },
 
   // Kiểm tra danh sách tiến trình dở dang (GET /attempts/saved-progress?testId=...)
   getSavedProgress: (testId: string | number) =>

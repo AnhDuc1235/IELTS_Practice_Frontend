@@ -19,6 +19,20 @@ const authService = {
 
   getProfile: () => httpRequest.get<any, TApiResponse<TUser>>('/profile'),
 
+  // --- OTP qua email / đổi & quên mật khẩu ---
+  // Đã đăng nhập: gửi OTP tới email của tài khoản hiện tại
+  sendChangePasswordOtp: () => httpRequest.post<any, TApiResponse>('/otp/send'),
+
+  // Quên mật khẩu: gửi OTP tới email nhập vào
+  sendForgotPasswordOtp: (email: string) =>
+    httpRequest.post<any, TApiResponse>('/otp/forgot-email', { email }),
+
+  changePassword: (data: { otp: string; password: string }) =>
+    httpRequest.patch<any, TApiResponse>('/auth/change-password', data),
+
+  forgotPassword: (data: { email: string; otp: string; password: string }) =>
+    httpRequest.patch<any, TApiResponse>('/auth/forgot-password', data),
+
   updateProfile: (data: Partial<TUser>) =>
     httpRequest.patch<any, TApiResponse<TUser>>('/profile', data),
 };
