@@ -1,7 +1,11 @@
 import { useState, useEffect } from 'react';
-import { useSearchParams, useNavigate } from 'react-router-dom';
+import { useSearchParams, useNavigate, useLocation } from 'react-router-dom';
 import { useExamAutosave } from '@/hooks/useExamAutosave';
 import attemptService from '@/services/attemptService';
+import AnnotatableText from '@/components/exam/AnnotatableText';
+import StickyNoteLayer from '@/components/exam/StickyNoteLayer';
+import { useAnnotations } from '@/hooks/useAnnotations';
+import { normalizeTimeLimitSeconds } from '@/utils/timeLimit';
 
 const sanitizeText = (text: string) => {
   if (!text) return '';
@@ -9,28 +13,40 @@ const sanitizeText = (text: string) => {
 };
 
 const formatTimer = (seconds: number) => {
-  const mins = Math.floor(seconds / 60);
+  const hours = Math.floor(seconds / 3600);
+  const mins = Math.floor((seconds % 3600) / 60);
   const secs = seconds % 60;
-  return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+  return `${hours.toString().padStart(2, '0')}:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
 };
 
 export default function ListeningExamPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const testId = searchParams.get('testId');
+  const routeTimeLimit = location.state?.timeLimitSeconds;
+  const timeLimitSeconds = routeTimeLimit === undefined
+    ? undefined
+    : normalizeTimeLimitSeconds(routeTimeLimit);
+  
 
   const [attemptId, setAttemptId] = useState<number | string | null>(null);
   const [test, setTest] = useState<any>(null);
   const [activePartIndex, setActivePartIndex] = useState(0);
   const [answers, setAnswers] = useState<Record<number, string>>({});
   const [timeLeft, setTimeLeft] = useState(1800);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Highlight + sticky note (gắn với partId), được lưu cùng autosave
+  const annotationsApi = useAnnotations(attemptId);
 
   // AutoSave
   const { save, disable } = useExamAutosave(attemptId, () => ({
-    timeSpentSeconds: (test?.durationMinutes ?? 30) * 60 - timeLeft,
+    timeSpentSeconds: elapsedSeconds,
     currentPartNo: activePartIndex + 1,
     answers: Object.entries(answers).map(([qId, val]) => ({ questionId: qId, answerText: val })),
+    ...(annotationsApi.isLoaded ? { annotations: annotationsApi.toPayload() } : {}),
   }));
 
   // 1. Khởi tạo bài thi từ API
@@ -43,7 +59,15 @@ export default function ListeningExamPage() {
 
     const initExam = async () => {
       try {
-        const startRes: any = await attemptService.startAttempt({ testId });
+        const startOptions = {
+          testId,
+          ...(timeLimitSeconds === undefined
+            ? {}
+            : timeLimitSeconds === null
+              ? { customDurationMinutes: null }
+              : { customDurationMinutes: Math.ceil(timeLimitSeconds / 60) }),
+        };
+        const startRes: any = await attemptService.startAttempt(startOptions);
         const currentAttemptId = startRes.data?.attemptId || startRes.attemptId;
         setAttemptId(currentAttemptId);
 
@@ -52,8 +76,14 @@ export default function ListeningExamPage() {
         setTest(testData);
 
         const d = contentRes.data ?? contentRes;
-        if (testData?.durationMinutes) {
-          setTimeLeft(testData.durationMinutes * 60 - (d.timeSpentSeconds ?? 0));
+        setElapsedSeconds(d.timeSpentSeconds ?? 0);
+        if (timeLimitSeconds === null) {
+          setTimeLeft(0);
+        } else {
+          const durationSeconds = timeLimitSeconds ?? (testData?.durationMinutes ?? 30) * 60;
+          if (durationSeconds) {
+            setTimeLeft(Math.max(0, durationSeconds - (d.timeSpentSeconds ?? 0)));
+          }
         }
         setActivePartIndex(Math.max(0, (d.currentPartNo ?? 1) - 1));
 
@@ -72,14 +102,20 @@ export default function ListeningExamPage() {
     };
 
     initExam();
-  }, [testId, navigate]);
+  }, [testId, navigate, timeLimitSeconds]);
 
-  // 2. Đếm ngược thời gian
+  // 2. Track elapsed time and count down when a limit is set
   useEffect(() => {
-    if (!attemptId || timeLeft <= 0) return;
-    const timer = setInterval(() => setTimeLeft((t) => t - 1), 1000);
+    if (!attemptId) return;
+    const timer = setInterval(() => setElapsedSeconds((seconds) => seconds + 1), 1000);
     return () => clearInterval(timer);
-  }, [attemptId, timeLeft]);
+  }, [attemptId]);
+
+  useEffect(() => {
+    if (!attemptId || timeLimitSeconds === null || timeLeft <= 0) return;
+    const timer = setInterval(() => setTimeLeft((seconds) => Math.max(0, seconds - 1)), 1000);
+    return () => clearInterval(timer);
+  }, [attemptId, timeLeft, timeLimitSeconds]);
 
   // 3. Xử lý câu trả lời
   const handleAnswerChange = (questionId: number, value: string) => {
@@ -98,9 +134,10 @@ export default function ListeningExamPage() {
         answerText: val,
       }));
 
-      const totalSeconds = test?.durationMinutes ? test.durationMinutes * 60 : 1800;
+      // Lưu lần cuối (kể cả highlight/note) trước khi nộp, vì autosave sẽ bị tắt sau khi nộp
+      await save();
       const res: any = await attemptService.submitAttempt(attemptId, {
-        timeSpentSeconds: totalSeconds - timeLeft,
+        timeSpentSeconds: elapsedSeconds,
         answers: answerList,
       });
       disable();
@@ -160,11 +197,16 @@ export default function ListeningExamPage() {
       <header className="border-b px-6 py-4 flex items-center justify-between sticky top-0 bg-white z-20">
         <div>
           <h1 className="text-xl font-bold text-gray-900">{test.title}</h1>
-          <p className="text-xs text-gray-500">IELTS Academic · Listening · 40 câu hỏi · 30 phút</p>
+          <p className="text-xs text-gray-500">
+            IELTS Academic · Listening · 40 câu hỏi ·{' '}
+            {timeLimitSeconds === null
+              ? 'Không giới hạn'
+              : formatTimer(timeLimitSeconds ?? (test.durationMinutes ?? 30) * 60)}
+          </p>
         </div>
         <div className="flex items-center gap-4">
           <div className="text-xl font-bold text-[#062962] tabular-nums">
-            {formatTimer(timeLeft)}
+            {timeLimitSeconds === null ? 'Không giới hạn' : formatTimer(timeLeft)}
           </div>
           <button
             onClick={handleExit}
@@ -200,7 +242,12 @@ export default function ListeningExamPage() {
             ))}
           </div>
 
-          <div className="p-6 flex flex-col gap-5">
+          {/* Sticky note bao quanh toàn bộ part (audio, hướng dẫn, đoạn trích, câu hỏi) -> part không có chữ vẫn ghi chú được */}
+          <StickyNoteLayer
+            key={currentPart?.id}
+            className="p-6 flex flex-col gap-5"
+            {...annotationsApi.noteProps(currentPart?.id)}
+          >
             {/* Audio phát bài nghe */}
             {currentPart?.audioUrl && (
               <audio controls src={currentPart.audioUrl} className="w-full" />
@@ -215,8 +262,12 @@ export default function ListeningExamPage() {
 
             {/* Nội dung bài đọc/đoạn trích */}
             {currentPart?.content && (
-              <div className="p-4 bg-gray-50 border rounded text-sm text-gray-800 whitespace-pre-line leading-relaxed">
-                {sanitizeText(currentPart.content)}
+              <div className="p-4 bg-gray-50 border rounded text-sm text-gray-800">
+                <AnnotatableText
+                  key={currentPart.id}
+                  {...annotationsApi.textProps(currentPart.id)}
+                  text={sanitizeText(currentPart.content)}
+                />
               </div>
             )}
 
@@ -227,9 +278,12 @@ export default function ListeningExamPage() {
               return (
                 <div key={group.id} className="border rounded-lg p-5 bg-[#fafbfc] flex flex-col gap-4">
                   {group.instruction && (
-                    <p className="text-xs font-bold text-gray-600 uppercase border-b pb-2">
-                      {sanitizeText(group.instruction)}
-                    </p>
+                    <div className="text-xs font-bold text-gray-600 uppercase border-b pb-2">
+                      <AnnotatableText
+                        {...annotationsApi.textProps(currentPart?.id, `g-${group.id}`)}
+                        text={sanitizeText(group.instruction)}
+                      />
+                    </div>
                   )}
 
                   {group.sharedContent && (
@@ -241,9 +295,14 @@ export default function ListeningExamPage() {
                   <div className="flex flex-col gap-4">
                     {group.questions?.map((q: any) => (
                       <div key={q.id} className="p-4 bg-white border rounded-lg flex flex-col gap-2.5">
-                        <p className="text-sm font-semibold text-gray-900">
-                          Câu {q.questionNo}. {sanitizeText(q.content)}
-                        </p>
+                        <div className="flex gap-1 text-sm font-semibold text-gray-900">
+                          <span className="shrink-0">Câu {q.questionNo}.</span>
+                          <AnnotatableText
+                            className="min-w-0"
+                            {...annotationsApi.textProps(currentPart?.id, `q-${q.id}`)}
+                            text={sanitizeText(q.content)}
+                          />
+                        </div>
 
                         {/* Trắc nghiệm */}
                         {isChoice && q.options && q.options.length > 0 ? (
@@ -263,7 +322,14 @@ export default function ListeningExamPage() {
                                   onChange={() => handleAnswerChange(q.id, opt.label)}
                                   className="accent-[#062962]"
                                 />
-                                <span><b>{opt.label}.</b> {opt.content}</span>
+                                <span className="flex min-w-0 gap-1">
+                                  <b className="shrink-0">{opt.label}.</b>
+                                  <AnnotatableText
+                                    className="min-w-0"
+                                    {...annotationsApi.textProps(currentPart?.id, `o-${opt.id ?? `${q.id}-${opt.label}`}`)}
+                                    text={opt.content || ''}
+                                  />
+                                </span>
                               </label>
                             ))}
                           </div>
@@ -283,14 +349,18 @@ export default function ListeningExamPage() {
                 </div>
               );
             })}
-          </div>
+          </StickyNoteLayer>
         </main>
 
         {/* Sidebar phải: Đồng hồ & Bảng câu hỏi */}
         <aside className="border rounded-lg bg-white p-5 flex flex-col gap-4 h-fit sticky top-24">
           <div className="text-center pb-3 border-b">
-            <span className="text-xs text-gray-500">Thời gian còn lại</span>
-            <div className="text-2xl font-bold text-[#062962]">{formatTimer(timeLeft)}</div>
+            <span className="text-xs text-gray-500">
+              {timeLimitSeconds === null ? 'Thời gian' : 'Thời gian còn lại'}
+            </span>
+            <div className="text-2xl font-bold text-[#062962]">
+              {timeLimitSeconds === null ? 'Không giới hạn' : formatTimer(timeLeft)}
+            </div>
           </div>
 
           <div>

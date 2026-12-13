@@ -1,18 +1,25 @@
 import { useState, useEffect, useRef } from 'react';
-import { useSearchParams, useNavigate } from 'react-router-dom';
+import { useSearchParams, useNavigate, useLocation } from 'react-router-dom';
 import { useExamAutosave } from '@/hooks/useExamAutosave';
 import attemptService from '@/services/attemptService';
+import { normalizeTimeLimitSeconds } from '@/utils/timeLimit';
 
 const formatTimer = (seconds: number) => {
-  const mins = Math.floor(seconds / 60);
+  const hours = Math.floor(seconds / 3600);
+  const mins = Math.floor((seconds % 3600) / 60);
   const secs = seconds % 60;
-  return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+  return `${hours.toString().padStart(2, '0')}:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
 };
 
 export default function SpeakingExamPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const testId = searchParams.get('testId');
+  const routeTimeLimit = location.state?.timeLimitSeconds;
+  const timeLimitSeconds = routeTimeLimit === undefined
+    ? undefined
+    : normalizeTimeLimitSeconds(routeTimeLimit);
 
   const [attemptId, setAttemptId] = useState<number | string | null>(null);
   const [test, setTest] = useState<any>(null);
@@ -20,6 +27,7 @@ export default function SpeakingExamPage() {
   const [activeQuestionIndex, setActiveQuestionIndex] = useState(0);
   const [recordings, setRecordings] = useState<Record<number, string>>({});
   const [timeLeft, setTimeLeft] = useState(900);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Trạng thái ghi âm
@@ -33,7 +41,7 @@ export default function SpeakingExamPage() {
   const recordTimerRef = useRef<any>(null);
 
   const { save, disable } = useExamAutosave(attemptId, () => ({
-    timeSpentSeconds: (test?.durationMinutes ?? 15) * 60 - timeLeft,
+    timeSpentSeconds: elapsedSeconds,
     currentPartNo: questions[activeQuestionIndex]?.partNo ?? 1,
     answers: Object.entries(recordings)
       .filter(([, url]) => !url.startsWith('blob:')) // skip temporary local recordings
@@ -50,7 +58,15 @@ export default function SpeakingExamPage() {
 
     const initExam = async () => {
       try {
-        const startRes: any = await attemptService.startAttempt({ testId });
+        const startOptions = {
+          testId,
+          ...(timeLimitSeconds === undefined
+            ? {}
+            : timeLimitSeconds === null
+              ? { customDurationMinutes: null }
+              : { customDurationMinutes: Math.ceil(timeLimitSeconds / 60) }),
+        };
+        const startRes: any = await attemptService.startAttempt(startOptions);
         const currentAttemptId = startRes.data?.attemptId || startRes.attemptId;
         setAttemptId(currentAttemptId);
 
@@ -59,8 +75,14 @@ export default function SpeakingExamPage() {
         setTest(testData);
 
         const d = contentRes.data ?? contentRes;
-        if (testData?.durationMinutes) {
-          setTimeLeft(testData.durationMinutes * 60 - (d.timeSpentSeconds ?? 0));
+        setElapsedSeconds(d.timeSpentSeconds ?? 0);
+        if (timeLimitSeconds === null) {
+          setTimeLeft(0);
+        } else {
+          const durationSeconds = timeLimitSeconds ?? (testData?.durationMinutes ?? 15) * 60;
+          if (durationSeconds) {
+            setTimeLeft(Math.max(0, durationSeconds - (d.timeSpentSeconds ?? 0)));
+          }
         }
         setActiveQuestionIndex(Math.max(0, (d.currentPartNo ?? 1) - 1));
 
@@ -96,14 +118,20 @@ export default function SpeakingExamPage() {
     };
 
     initExam();
-  }, [testId, navigate]);
+  }, [testId, navigate, timeLimitSeconds]);
 
-  // 2. Đếm ngược thời gian làm bài
+  // 2. Track elapsed time and count down when a limit is set
   useEffect(() => {
-    if (!attemptId || timeLeft <= 0) return;
-    const timer = setInterval(() => setTimeLeft((t) => t - 1), 1000);
+    if (!attemptId) return;
+    const timer = setInterval(() => setElapsedSeconds((seconds) => seconds + 1), 1000);
     return () => clearInterval(timer);
-  }, [attemptId, timeLeft]);
+  }, [attemptId]);
+
+  useEffect(() => {
+    if (!attemptId || timeLimitSeconds === null || timeLeft <= 0) return;
+    const timer = setInterval(() => setTimeLeft((seconds) => Math.max(0, seconds - 1)), 1000);
+    return () => clearInterval(timer);
+  }, [attemptId, timeLeft, timeLimitSeconds]);
 
   useEffect(() => {
     return () => {
@@ -175,9 +203,8 @@ export default function SpeakingExamPage() {
         questionId: Number(qId),
         audioUrl: url,
       }));
-      const totalSeconds = test?.durationMinutes ? test.durationMinutes * 60 : 900;
       const res: any = await attemptService.submitAttempt(attemptId, {
-        timeSpentSeconds: totalSeconds - timeLeft,
+        timeSpentSeconds: elapsedSeconds,
         answers,
       });
       disable();
@@ -221,10 +248,17 @@ export default function SpeakingExamPage() {
       <header className="border-b px-6 py-4 flex items-center justify-between sticky top-0 bg-white z-20">
         <div>
           <h1 className="text-xl font-bold text-gray-900">{test.title}</h1>
-          <p className="text-xs text-gray-500">IELTS Academic · Speaking · {questions.length} câu hỏi · 15 phút</p>
+          <p className="text-xs text-gray-500">
+            IELTS Academic · Speaking · {questions.length} câu hỏi ·{' '}
+            {timeLimitSeconds === null
+              ? 'Không giới hạn'
+              : formatTimer(timeLimitSeconds ?? (test.durationMinutes ?? 15) * 60)}
+          </p>
         </div>
         <div className="flex items-center gap-4">
-          <div className="text-xl font-bold text-[#062962] tabular-nums">{formatTimer(timeLeft)}</div>
+          <div className="text-xl font-bold text-[#062962] tabular-nums">
+            {timeLimitSeconds === null ? 'Không giới hạn' : formatTimer(timeLeft)}
+          </div>
           <button onClick={handleExit} className="px-3.5 py-1.5 border border-gray-300 rounded text-xs font-semibold text-gray-700 hover:bg-gray-100">
             Thoát bài thi
           </button>

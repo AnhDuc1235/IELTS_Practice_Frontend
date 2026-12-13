@@ -103,6 +103,18 @@ export default function HistoryPage() {
     return new Date(val).toLocaleString('vi-VN');
   };
 
+  const getStatusLabel = (status: string) => {
+  switch (status) {
+    case 'in_progress':
+      return 'Đang làm';
+    case 'graded':
+    case 'submitted':
+      return 'Đã hoàn thành';
+    default:
+      return 'Hủy bỏ';
+  }
+};
+
   // Xác định đường dẫn vào lại phòng thi hoặc xem kết quả
   const getActionUrl = (item: AttemptHistoryItem) => {
     const attemptId = item.testId || item.id;
@@ -172,8 +184,8 @@ export default function HistoryPage() {
             {!isLoading && attempts.length > 0 && (
               <div className="space-y-3">
                 {attempts.map((attempt) => {
-                  const isInProgress = (attempt.status || '').toLowerCase() === 'in_progress';
-                  console.log('Attempt:', attempt, 'isInProgress:', isInProgress);
+                  const status = (attempt.status || '').toLowerCase();
+                  console.log('Attempt:', attempt, 'status:', status);
                   return (
                     <article
                       key={attempt.testId || attempt.id}
@@ -188,10 +200,10 @@ export default function HistoryPage() {
                             </span>
                             <span
                               className={`text-xs font-semibold ${
-                                isInProgress ? 'text-amber-600' : 'text-green-600'
+                                status === 'in_progress' || status === 'abandoned' ? 'text-amber-600' : 'text-green-600'
                               }`}
                             >
-                              {isInProgress ? 'Đang làm' : 'Đã hoàn thành'}
+                              {getStatusLabel(status)}
                             </span>
                           </div>
 
@@ -212,14 +224,14 @@ export default function HistoryPage() {
                         <div className="flex items-center justify-between gap-4 border-t border-gray-100 pt-4 sm:shrink-0 sm:justify-end sm:border-0 sm:pt-0">
                           <div className="sm:text-right">
                             <p className="text-xs text-gray-500">Kết quả</p>
-                            <p className="mt-1 text-xl font-bold text-[#062962]">{isInProgress ? 'Chưa có' : getScoreText(attempt)}</p>
+                            <p className="mt-1 text-xl font-bold text-[#062962]">{status === 'in_progress' ? 'Chưa có' : getScoreText(attempt)}</p>
                           </div>
 
                           <Link
                             to={getActionUrl(attempt)}
                             className="inline-flex items-center gap-1.5 rounded-xl border border-gray-200 px-3 py-2.5 text-sm font-semibold text-[#062962] transition-colors hover:border-[#062962] hover:bg-blue-50"
                           >
-                            {isInProgress ?  'Xem kết quả' : 'Tiếp tục'}
+                            {status !== 'in_progress' ? 'Xem kết quả' : 'Tiếp tục'}
                             <ArrowRight size={15} />
                           </Link>
                         </div>

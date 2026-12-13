@@ -1,12 +1,17 @@
 import { useState, useEffect } from 'react';
-import { useSearchParams, useNavigate } from 'react-router-dom';
+import { useSearchParams, useNavigate, useLocation } from 'react-router-dom';
 import { useExamAutosave } from '@/hooks/useExamAutosave';
 import attemptService from '@/services/attemptService';
+import AnnotatableText from '@/components/exam/AnnotatableText';
+import StickyNoteLayer from '@/components/exam/StickyNoteLayer';
+import { useAnnotations } from '@/hooks/useAnnotations';
+import { normalizeTimeLimitSeconds } from '@/utils/timeLimit';
 
 const formatTimer = (seconds: number) => {
-  const mins = Math.floor(seconds / 60);
+  const hours = Math.floor(seconds / 3600);
+  const mins = Math.floor((seconds % 3600) / 60);
   const secs = seconds % 60;
-  return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+  return `${hours.toString().padStart(2, '0')}:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
 };
 
 const countWords = (text: string) => {
@@ -16,7 +21,12 @@ const countWords = (text: string) => {
 export default function WritingExamPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const testId = searchParams.get('testId');
+  const routeTimeLimit = location.state?.timeLimitSeconds;
+  const timeLimitSeconds = routeTimeLimit === undefined
+    ? undefined
+    : normalizeTimeLimitSeconds(routeTimeLimit);
 
   const [attemptId, setAttemptId] = useState<number | string | null>(null);
   const [test, setTest] = useState<any>(null);
@@ -24,15 +34,20 @@ export default function WritingExamPage() {
   const [essays, setEssays] = useState<{ 0: string; 1: string }>({ 0: '', 1: '' });
   const [questionIds, setQuestionIds] = useState<{ 0: number; 1: number }>({ 0: 1, 1: 2 });
   const [timeLeft, setTimeLeft] = useState(3600);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // Highlight + sticky note trên đề bài (gắn với partId), được lưu cùng autosave
+  const annotationsApi = useAnnotations(attemptId);
+
   const { save, disable } = useExamAutosave(attemptId, () => ({
-    timeSpentSeconds: (test?.durationMinutes ?? 60) * 60 - timeLeft,
+    timeSpentSeconds: elapsedSeconds,
     currentPartNo: activeTaskIndex + 1,
     answers: [
       { questionId: questionIds[0], answerText: essays[0] },
       { questionId: questionIds[1], answerText: essays[1] },
     ],
+    ...(annotationsApi.isLoaded ? { annotations: annotationsApi.toPayload() } : {}),
   }));
 
   // 1. Khởi tạo đề thi từ API
@@ -45,7 +60,15 @@ export default function WritingExamPage() {
 
     const initExam = async () => {
       try {
-        const startRes: any = await attemptService.startAttempt({ testId });
+        const startOptions = {
+          testId,
+          ...(timeLimitSeconds === undefined
+            ? {}
+            : timeLimitSeconds === null
+              ? { customDurationMinutes: null }
+              : { customDurationMinutes: Math.ceil(timeLimitSeconds / 60) }),
+        };
+        const startRes: any = await attemptService.startAttempt(startOptions);
         const currentAttemptId = startRes.data?.attemptId || startRes.attemptId;
         setAttemptId(currentAttemptId);
 
@@ -54,8 +77,14 @@ export default function WritingExamPage() {
         setTest(testData);
 
         const d = contentRes.data ?? contentRes;
-        if (testData?.durationMinutes) {
-          setTimeLeft(testData.durationMinutes * 60 - (d.timeSpentSeconds ?? 0));
+        setElapsedSeconds(d.timeSpentSeconds ?? 0);
+        if (timeLimitSeconds === null) {
+          setTimeLeft(0);
+        } else {
+          const durationSeconds = timeLimitSeconds ?? (testData?.durationMinutes ?? 60) * 60;
+          if (durationSeconds) {
+            setTimeLeft(Math.max(0, durationSeconds - (d.timeSpentSeconds ?? 0)));
+          }
         }
         setActiveTaskIndex(Math.max(0, (d.currentPartNo ?? 1) - 1));
 
@@ -83,14 +112,20 @@ export default function WritingExamPage() {
     };
 
     initExam();
-  }, [testId, navigate]);
+  }, [testId, navigate, timeLimitSeconds]);
 
-  // 2. Đếm ngược thời gian
+  // 2. Track elapsed time and count down when a limit is set
   useEffect(() => {
-    if (!attemptId || timeLeft <= 0) return;
-    const timer = setInterval(() => setTimeLeft((t) => t - 1), 1000);
+    if (!attemptId) return;
+    const timer = setInterval(() => setElapsedSeconds((seconds) => seconds + 1), 1000);
     return () => clearInterval(timer);
-  }, [attemptId, timeLeft]);
+  }, [attemptId]);
+
+  useEffect(() => {
+    if (!attemptId || timeLimitSeconds === null || timeLeft <= 0) return;
+    const timer = setInterval(() => setTimeLeft((seconds) => Math.max(0, seconds - 1)), 1000);
+    return () => clearInterval(timer);
+  }, [attemptId, timeLeft, timeLimitSeconds]);
 
   // 3. Nộp bài thi
   const handleSubmit = async () => {
@@ -104,9 +139,10 @@ export default function WritingExamPage() {
         { questionId: questionIds[1], answerText: essays[1] },
       ];
 
-      const totalSeconds = test?.durationMinutes ? test.durationMinutes * 60 : 3600;
+      // Lưu lần cuối (kể cả highlight/note) trước khi nộp, vì autosave sẽ bị tắt sau khi nộp
+      await save();
       const res: any = await attemptService.submitAttempt(attemptId, {
-        timeSpentSeconds: totalSeconds - timeLeft,
+        timeSpentSeconds: elapsedSeconds,
         answers,
       });
       disable();
@@ -160,11 +196,16 @@ export default function WritingExamPage() {
       <header className="border-b px-6 py-4 flex items-center justify-between sticky top-0 bg-white z-20">
         <div>
           <h1 className="text-xl font-bold text-gray-900">{test.title}</h1>
-          <p className="text-xs text-gray-500">IELTS Academic · Writing · 2 bài viết · 60 phút</p>
+          <p className="text-xs text-gray-500">
+            IELTS Academic · Writing · 2 bài viết ·{' '}
+            {timeLimitSeconds === null
+              ? 'Không giới hạn'
+              : formatTimer(timeLimitSeconds ?? (test.durationMinutes ?? 60) * 60)}
+          </p>
         </div>
         <div className="flex items-center gap-4">
           <div className="text-xl font-bold text-[#062962] tabular-nums">
-            {formatTimer(timeLeft)}
+            {timeLimitSeconds === null ? 'Không giới hạn' : formatTimer(timeLeft)}
           </div>
           <button
             onClick={handleExit}
@@ -204,14 +245,21 @@ export default function WritingExamPage() {
         {/* 2 cột: Đề bài & Khu vực viết bài */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 min-h-[550px]">
           {/* Cột trái: Đề bài */}
-          <div className="border rounded-lg p-6 bg-gray-50 flex flex-col gap-4 overflow-y-auto max-h-[70vh]">
+          <StickyNoteLayer
+            key={currentPart?.id}
+            className="border rounded-lg p-6 bg-gray-50 flex flex-col gap-4 overflow-y-auto max-h-[70vh]"
+            {...annotationsApi.noteProps(currentPart?.id)}
+          >
             <div className="p-3 bg-blue-50 border border-blue-200 rounded text-xs text-[#062962] font-semibold">
               {currentGroup?.instruction || (activeTaskIndex === 0 ? 'You should spend about 20 minutes on this task.' : 'You should spend about 40 minutes on this task.')}
             </div>
 
-            <div className="text-sm font-semibold text-gray-800 leading-relaxed whitespace-pre-line">
-              {currentQuestion?.content || currentPart?.title}
-            </div>
+            <AnnotatableText
+              key={currentPart?.id}
+              className="text-sm font-semibold text-gray-800"
+              {...annotationsApi.textProps(currentPart?.id)}
+              text={currentQuestion?.content || currentPart?.title || ''}
+            />
 
             {/* Ảnh minh họa nếu có */}
             {currentPart?.imageUrl && (
@@ -225,7 +273,7 @@ export default function WritingExamPage() {
             <p className="text-xs text-gray-500 mt-auto pt-4 border-t border-dashed">
               Viết ít nhất {minWords} từ.
             </p>
-          </div>
+          </StickyNoteLayer>
 
           {/* Cột phải: Khung làm bài */}
           <div className="border rounded-lg p-6 bg-white flex flex-col gap-3">

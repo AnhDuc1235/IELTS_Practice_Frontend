@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useRef } from 'react';
 import attemptService from '@/services/attemptService';
 import { getCookie } from '@/utils/cookies';
+import type { AnnotationPayload } from '@/type/annotation';
 
 export type ExamSavePayload = {
   timeSpentSeconds: number;
   currentPartNo: number;
   answers: { questionId: number | string; answerText?: string | null; audioUrl?: string | null; transcript?: string | null }[];
+  // Chỉ gửi khi đã tải xong annotation (server thay thế toàn bộ danh sách). Bỏ trống = server không đụng tới.
+  annotations?: AnnotationPayload[];
 };
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3001';

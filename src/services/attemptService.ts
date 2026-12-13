@@ -7,7 +7,7 @@ const attemptService = {
   // Bắt đầu làm bài thi (POST /attempts) - hỗ trợ { restart: true } để làm mới từ đầu.
   // Các lời gọi giống hệt nhau đang chạy dở (React StrictMode chạy effect 2 lần) dùng chung 1 request,
   // tránh tạo 2 attempt cho cùng một lần vào thi.
-  startAttempt: (data: { testId: number | string; mode?: string; customDurationMinutes?: number; restart?: boolean }) => {
+  startAttempt: (data: { testId: number | string; mode?: string; customDurationMinutes?: number | null; restart?: boolean }) => {
     const key = JSON.stringify(data);
     const running = startInFlight.get(key);
     if (running) return running;

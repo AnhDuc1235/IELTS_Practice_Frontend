@@ -50,7 +50,9 @@ export default function AdminUserEditPage() {
 
     setIsSubmitting(true);
     try {
+      console.log('Saving user changes:', { id, role, isActive });
       await adminService.changeUserRole(id, role);
+      console.log('Saving user changes:', { id, role, isActive });
       await adminService.changeUserActive(id, isActive);
       setIsSaved(true);
       setTimeout(() => navigate('/admin/users'), 1000);
