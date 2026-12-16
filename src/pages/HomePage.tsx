@@ -65,7 +65,7 @@ export default function HomePage() {
         <button
           type="button"
           onClick={handlePrev}
-          className="absolute left-4 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 transition-opacity text-white bg-black/40 hover:bg-black/60 rounded-full p-2 cursor-pointer shadow-md"
+          className="absolute left-4 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 transition-opacity text-white bg-black/40 hover:bg-black/60 rounded-full p-2 cursor-pointer"
           title="Slide trước"
         >
           <ChevronLeft className="w-6 h-6 sm:w-8 sm:h-8" />
@@ -75,7 +75,7 @@ export default function HomePage() {
         <button
           type="button"
           onClick={handleNext}
-          className="absolute right-4 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 transition-opacity text-white bg-black/40 hover:bg-black/60 rounded-full p-2 cursor-pointer shadow-md"
+          className="absolute right-4 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 transition-opacity text-white bg-black/40 hover:bg-black/60 rounded-full p-2 cursor-pointer"
           title="Slide tiếp theo"
         >
           <ChevronRight className="w-6 h-6 sm:w-8 sm:h-8" />
@@ -137,10 +137,10 @@ export default function HomePage() {
 
         <div className="relative max-w-md mx-auto px-4">
           <div className="text-center mb-6">
-            <h2 className="text-2xl font-bold drop-shadow-md">Đăng ký nhận thông tin mới nhất <br />từ Learnly</h2>
+            <h2 className="text-2xl font-bold">Đăng ký nhận thông tin mới nhất <br />từ Learnly</h2>
           </div>
 
-          <div className="bg-white text-gray-800 p-6 rounded-lg shadow-lg">
+          <div className="bg-white text-gray-800 p-6 rounded-lg">
             <form onSubmit={handleSubmit} className="space-y-4">
               <div>
                 <label className="block text-xs font-semibold mb-1">Email *</label>

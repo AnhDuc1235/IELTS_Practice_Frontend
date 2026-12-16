@@ -53,7 +53,7 @@ export default function RegisterPage() {
 
             <form
               onSubmit={handleSubmit}
-              className="space-y-4 border border-[#d8d8d8] bg-white p-6 shadow-xs"
+              className="space-y-4 border border-[#d8d8d8] bg-white p-6"
             >
               <div className="text-[28px] font-semibold text-gray-900">
                 Register Account

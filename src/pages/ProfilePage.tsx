@@ -32,7 +32,7 @@ export default function ProfilePage() {
           <div className="space-y-6">
             
             {/* Hộp My Account */}
-            <section className="border border-[#d8d8d8] bg-white shadow-xs">
+            <section className="border border-[#d8d8d8] bg-white">
               <div className="px-5 py-4 border-b border-[#d8d8d8]">
                 <h2 className="text-[24px] font-semibold md:text-[28px] text-gray-900">
                   My Account
@@ -57,7 +57,7 @@ export default function ProfilePage() {
             </section>
 
             {/* Chi tiết thông tin cá nhân */}
-            <section className="border border-[#d8d8d8] bg-white p-5 shadow-xs">
+            <section className="border border-[#d8d8d8] bg-white p-5">
               <h3 className="text-[18px] font-semibold text-gray-900 mb-4 pb-2 border-b border-[#e5e5e5]">
                 Thông tin cá nhân
               </h3>

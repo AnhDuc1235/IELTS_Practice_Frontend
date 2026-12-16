@@ -9,10 +9,15 @@ export default function Header() {
   const links = [
     { label: 'Trang chủ', path: '/' },
     { label: 'Thư viện đề thi', path: '/tests' },
+    { label: 'Lịch sử làm bài', path: '/history' },
   ];
 
+  if (user?.role === 'ADMIN') {
+    links.push({ label: 'Quản trị hệ thống', path: '/admin' });
+  }
+
   return (
-    <header className="sticky top-0 z-50 bg-white border-b border-gray-200 shadow-xs">
+    <header className="sticky top-0 z-50 bg-white border-b border-gray-200">
       <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between">
 
         {/* Logo */}

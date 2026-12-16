@@ -60,7 +60,7 @@ export default function EditProfilePage() {
 
         {/* Bố cục 2 cột giống ecommerce-guitar */}
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_200px]">
-          <div className="border border-[#d8d8d8] bg-white p-6 shadow-xs">
+          <div className="border border-[#d8d8d8] bg-white p-6">
             <h1 className="text-[28px] font-semibold leading-tight md:text-[34px] text-gray-900">
               My Account Information
             </h1>
