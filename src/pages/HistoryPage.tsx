@@ -28,10 +28,16 @@ type AttemptHistoryItem = {
   };
 };
 
-const formatDuration = (totalSeconds: number) => {
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  return `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+const formatTimer = (seconds: number) => {
+  const hours = Math.floor(seconds / 3600);
+  const mins = Math.floor((seconds % 3600) / 60);
+  const secs = seconds % 60;
+  const formattedMinutes = mins.toString().padStart(2, '0');
+  const formattedSeconds = secs.toString().padStart(2, '0');
+
+  if (hours === 0) return `${formattedMinutes}:${formattedSeconds}`;
+
+  return `${hours.toString().padStart(2, '0')}:${formattedMinutes}:${formattedSeconds}`;
 };
 
 export default function HistoryPage() {
@@ -117,13 +123,14 @@ export default function HistoryPage() {
 
   // Xác định đường dẫn vào lại phòng thi hoặc xem kết quả
   const getActionUrl = (item: AttemptHistoryItem) => {
-    const attemptId = item.testId || item.id;
+    let attemptId = item.id;
     if (attemptId === undefined || attemptId === null || attemptId === '') return '/tests';
 
     const isInProgress = (item.status || '').toLowerCase() === 'in_progress';
     const skill = (item.skill || item.test?.skill || '').toLowerCase();
 
     if (isInProgress) {
+      attemptId = item.testId
       if (skill === 'listening') return `/exam/listening?testId=${attemptId}`;
       if (skill === 'speaking') return `/exam/speaking?testId=${attemptId}`;
       if (skill === 'writing') return `/exam/writing?testId=${attemptId}`;
@@ -214,7 +221,7 @@ export default function HistoryPage() {
                           <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-gray-500">
                             <span className="inline-flex items-center gap-1.5">
                               <Clock3 size={15} />
-                              {attempt.durationMinutes && attempt.timeSpentSeconds ? `${formatDuration(attempt.timeSpentSeconds)} / ${formatDuration(attempt.durationMinutes * 60)} phút` : 'Thời lượng —'}
+                              {attempt.durationMinutes && attempt.timeSpentSeconds ? `${formatTimer(attempt.timeSpentSeconds)} / ${formatTimer(attempt.durationMinutes * 60)} phút` : 'Thời lượng: Không giới hạn'}
                             </span>
                             <span>{formatDate(attempt)}</span>
                           </div>

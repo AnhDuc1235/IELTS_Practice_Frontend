@@ -69,22 +69,21 @@ export default function WritingExamPage() {
               : { customDurationMinutes: Math.ceil(timeLimitSeconds / 60) }),
         };
         const startRes: any = await attemptService.startAttempt(startOptions);
-        const currentAttemptId = startRes.data?.attemptId || startRes.attemptId;
+        const startData = startRes.data ?? startRes;
+        const currentAttemptId = startData.attemptId;
         setAttemptId(currentAttemptId);
 
         const contentRes: any = await attemptService.getExamContent(currentAttemptId);
-        const testData = contentRes.data?.test || contentRes.test;
-        setTest(testData);
-
         const d = contentRes.data ?? contentRes;
+        const testData = contentRes.data?.test || contentRes.test;
+        const durationMinutes = startData.durationMinutes ?? null;
+        setTest({ ...testData, durationMinutes });
         setElapsedSeconds(d.timeSpentSeconds ?? 0);
-        if (timeLimitSeconds === null) {
+        if (durationMinutes === null) {
           setTimeLeft(0);
         } else {
-          const durationSeconds = timeLimitSeconds ?? (testData?.durationMinutes ?? 60) * 60;
-          if (durationSeconds) {
-            setTimeLeft(Math.max(0, durationSeconds - (d.timeSpentSeconds ?? 0)));
-          }
+          const durationSeconds = durationMinutes * 60;
+          setTimeLeft(Math.max(0, durationSeconds - (d.timeSpentSeconds ?? 0)));
         }
         setActiveTaskIndex(Math.max(0, (d.currentPartNo ?? 1) - 1));
 
@@ -122,10 +121,10 @@ export default function WritingExamPage() {
   }, [attemptId]);
 
   useEffect(() => {
-    if (!attemptId || timeLimitSeconds === null || timeLeft <= 0) return;
+    if (!attemptId || !test || test.durationMinutes == null || timeLeft <= 0) return;
     const timer = setInterval(() => setTimeLeft((seconds) => Math.max(0, seconds - 1)), 1000);
     return () => clearInterval(timer);
-  }, [attemptId, timeLeft, timeLimitSeconds]);
+  }, [attemptId, timeLeft, test?.durationMinutes]);
 
   // 3. Nộp bài thi
   const handleSubmit = async () => {
@@ -198,14 +197,14 @@ export default function WritingExamPage() {
           <h1 className="text-xl font-bold text-gray-900">{test.title}</h1>
           <p className="text-xs text-gray-500">
             IELTS Academic · Writing · 2 bài viết ·{' '}
-            {timeLimitSeconds === null
+            {test.durationMinutes == null
               ? 'Không giới hạn'
-              : formatTimer(timeLimitSeconds ?? (test.durationMinutes ?? 60) * 60)}
+              : formatTimer(test.durationMinutes * 60)}
           </p>
         </div>
         <div className="flex items-center gap-4">
           <div className="text-xl font-bold text-[#062962] tabular-nums">
-            {timeLimitSeconds === null ? 'Không giới hạn' : formatTimer(timeLeft)}
+            {test.durationMinutes == null ? 'Không giới hạn' : formatTimer(timeLeft)}
           </div>
           <button
             onClick={handleExit}

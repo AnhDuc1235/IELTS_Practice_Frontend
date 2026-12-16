@@ -5,12 +5,18 @@ import attemptService from "@/services/attemptService";
 
 type QuestionReviewItem = {
   id: number;
+  partNo: number;
   content: string;
+  questionType: string;
   answer: string;
   correct: string;
   status: "correct" | "wrong" | "skipped";
 };
 const QUESTION_LABEL = "Câu";
+
+function getQuestionElementId(question: Pick<QuestionReviewItem, "id" | "partNo">) {
+  return `question-${question.partNo}-${question.id}`;
+}
 
 export default function ResultPage() {
   const navigate = useNavigate();
@@ -28,6 +34,22 @@ export default function ResultPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [resultData, setResultData] = useState<any>(null);
   const [questions, setQuestions] = useState<QuestionReviewItem[]>([]);
+  const [selectedPart, setSelectedPart] = useState<number | null>(null);
+  const [pendingQuestionId, setPendingQuestionId] = useState<string | null>(null);
+
+  const partNumbers = Array.from(new Set(questions.map((question) => question.partNo))).sort(
+    (a, b) => a - b,
+  );
+  const activePartNo = partNumbers.find((partNo) => partNo === selectedPart) ?? partNumbers[0];
+  const visibleQuestions =
+    activePartNo === undefined ? [] : questions.filter((question) => question.partNo === activePartNo);
+
+  useEffect(() => {
+    if (!pendingQuestionId) return;
+
+    document.getElementById(pendingQuestionId)?.scrollIntoView({ behavior: "smooth", block: "center" });
+    setPendingQuestionId(null);
+  }, [pendingQuestionId, selectedPart]);
 
   // Lấy dữ liệu kết quả & chi tiết đề thi từ API
   useEffect(() => {
@@ -51,7 +73,9 @@ export default function ResultPage() {
           setQuestions(
             data.questions.map((q: any): QuestionReviewItem => ({
               id: q.qNo,
+              partNo: q.partNo,
               content: q.questionSummary || `${QUESTION_LABEL} ${q.qNo}`,
+              questionType: q.questionType,
               answer: q.userAnswer || "",
               correct: q.correctAnswer || "",
               status: !q.isAnswered ? "skipped" : q.isCorrect ? "correct" : "wrong",
@@ -157,6 +181,26 @@ export default function ResultPage() {
               </div>
             </div>
 
+            {partNumbers.length > 0 && (
+              <div className="mb-4 flex flex-wrap gap-2">
+                {partNumbers.map((partNo) => (
+                  <button
+                    key={partNo}
+                    type="button"
+                    aria-pressed={partNo === activePartNo}
+                    onClick={() => setSelectedPart(partNo)}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                      partNo === activePartNo
+                        ? "bg-[#062962] text-white"
+                        : "border border-gray-300 bg-white text-gray-600 hover:bg-gray-100"
+                    }`}
+                  >
+                    Part {partNo}
+                  </button>
+                ))}
+              </div>
+            )}
+
             {isLoading && <p className="text-sm text-gray-500 py-4">Đang tải chi tiết đáp án...</p>}
 
             {!isLoading && questions.length === 0 && (
@@ -164,11 +208,15 @@ export default function ResultPage() {
             )}
 
             <div className="divide-y divide-gray-200">
-              {questions.map((question) => {
+              {visibleQuestions.map((question) => {
                 const isCorrect = question.status === "correct";
                 const isSkipped = question.status === "skipped";
                 return (
-                  <div key={question.id} className="py-4 first:pt-0">
+                  <div
+                    key={getQuestionElementId(question)}
+                    id={getQuestionElementId(question)}
+                    className="scroll-mt-24 py-4 first:pt-0"
+                  >
                     <div className="flex items-start gap-3">
                       <span className={`shrink-0 pt-0.5 ${isCorrect ? "text-green-600" : isSkipped ? "text-gray-400" : "text-red-500"}`}>
                         {isCorrect ? <Check size={18} /> : <X size={18} />}
@@ -177,6 +225,9 @@ export default function ResultPage() {
                       <div className="min-w-0 flex-1">
                         <p className="text-sm font-medium text-gray-800">
                           Câu {question.id}. {question.content}
+                        </p>
+                        <p className="mt-1 text-xs text-gray-500">
+                          Part {question.partNo} · {question.questionType}
                         </p>
                         <div className="mt-2 flex flex-wrap items-center gap-4 text-sm">
                           <span>
@@ -211,18 +262,24 @@ export default function ResultPage() {
                 const id = item.id;
 
                 return (
-                  <div
-                    key={id}
+                  <button
+                    key={getQuestionElementId(item)}
+                    type="button"
+                    aria-label={`Đi đến câu ${id}, Part ${item.partNo}`}
+                    onClick={() => {
+                      setSelectedPart(item.partNo);
+                      setPendingQuestionId(getQuestionElementId(item));
+                    }}
                     className={`aspect-square flex items-center justify-center rounded-lg border text-xs font-medium ${
                       item.status === "correct"
                         ? "border-green-200 bg-green-100 text-green-700"
                         : item.status === "wrong"
                         ? "border-red-200 bg-red-100 text-red-600"
                         : "border-gray-200 text-gray-500"
-                    }`}
+                    } cursor-pointer transition hover:ring-2 hover:ring-[#062962] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#062962]`}
                   >
                     {id}
-                  </div>
+                  </button>
                 );
               })}
             </div>

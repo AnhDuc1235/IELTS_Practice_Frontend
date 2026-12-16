@@ -97,30 +97,30 @@ export default function TestDetailPage({
 
   const skillLower = (exam.skill || "").toLowerCase();
 
-  const navigateToExam = () => {
+  const navigateToExam = (includeSelectedTimeLimit = true) => {
     if (skillLower === "listening") {
       navigate(`/exam/listening?testId=${exam.id}`,{
         state: {
-          timeLimitSeconds
+          ...(includeSelectedTimeLimit ? { timeLimitSeconds } : {}),
         }
     });
     } else if (skillLower === "speaking") {
       navigate(`/exam/speaking?testId=${exam.id}`, {
         state: {
-          timeLimitSeconds
+          ...(includeSelectedTimeLimit ? { timeLimitSeconds } : {}),
         }
     });
     } else if (skillLower === "writing") {
       navigate(`/exam/writing?testId=${exam.id}`, {
         state: {
-          timeLimitSeconds
+          ...(includeSelectedTimeLimit ? { timeLimitSeconds } : {}),
         },
       });
     } else {
       navigate(`/exam/reading?testId=${exam.id}`, {
         state: {
           selectedExam: exam,
-          timeLimitSeconds,
+          ...(includeSelectedTimeLimit ? { timeLimitSeconds } : {}),
         },
       });
     }
@@ -345,7 +345,7 @@ export default function TestDetailPage({
                 Để sau
               </button>
               <button
-                onClick={navigateToExam}
+                onClick={() => navigateToExam(false)}
                 disabled={isRestartingAttempt}
                 className="rounded-lg bg-[#062962] px-3 py-2 text-sm font-semibold text-white hover:bg-[#0b3b84] disabled:opacity-60"
               >

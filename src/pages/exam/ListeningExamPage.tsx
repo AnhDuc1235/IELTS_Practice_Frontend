@@ -68,22 +68,21 @@ export default function ListeningExamPage() {
               : { customDurationMinutes: Math.ceil(timeLimitSeconds / 60) }),
         };
         const startRes: any = await attemptService.startAttempt(startOptions);
-        const currentAttemptId = startRes.data?.attemptId || startRes.attemptId;
+        const startData = startRes.data ?? startRes;
+        const currentAttemptId = startData.attemptId;
         setAttemptId(currentAttemptId);
 
         const contentRes: any = await attemptService.getExamContent(currentAttemptId);
-        const testData = contentRes.data?.test || contentRes.test;
-        setTest(testData);
-
         const d = contentRes.data ?? contentRes;
+        const testData = contentRes.data?.test || contentRes.test;
+        const durationMinutes = startData.durationMinutes ?? null;
+        setTest({ ...testData, durationMinutes });
         setElapsedSeconds(d.timeSpentSeconds ?? 0);
-        if (timeLimitSeconds === null) {
+        if (durationMinutes === null) {
           setTimeLeft(0);
         } else {
-          const durationSeconds = timeLimitSeconds ?? (testData?.durationMinutes ?? 30) * 60;
-          if (durationSeconds) {
-            setTimeLeft(Math.max(0, durationSeconds - (d.timeSpentSeconds ?? 0)));
-          }
+          const durationSeconds = durationMinutes * 60;
+          setTimeLeft(Math.max(0, durationSeconds - (d.timeSpentSeconds ?? 0)));
         }
         setActivePartIndex(Math.max(0, (d.currentPartNo ?? 1) - 1));
 
@@ -112,10 +111,10 @@ export default function ListeningExamPage() {
   }, [attemptId]);
 
   useEffect(() => {
-    if (!attemptId || timeLimitSeconds === null || timeLeft <= 0) return;
+    if (!attemptId || !test || test.durationMinutes == null || timeLeft <= 0) return;
     const timer = setInterval(() => setTimeLeft((seconds) => Math.max(0, seconds - 1)), 1000);
     return () => clearInterval(timer);
-  }, [attemptId, timeLeft, timeLimitSeconds]);
+  }, [attemptId, timeLeft, test?.durationMinutes]);
 
   // 3. Xử lý câu trả lời
   const handleAnswerChange = (questionId: number, value: string) => {
@@ -199,14 +198,14 @@ export default function ListeningExamPage() {
           <h1 className="text-xl font-bold text-gray-900">{test.title}</h1>
           <p className="text-xs text-gray-500">
             IELTS Academic · Listening · 40 câu hỏi ·{' '}
-            {timeLimitSeconds === null
+            {test.durationMinutes == null
               ? 'Không giới hạn'
-              : formatTimer(timeLimitSeconds ?? (test.durationMinutes ?? 30) * 60)}
+              : formatTimer(test.durationMinutes * 60)}
           </p>
         </div>
         <div className="flex items-center gap-4">
           <div className="text-xl font-bold text-[#062962] tabular-nums">
-            {timeLimitSeconds === null ? 'Không giới hạn' : formatTimer(timeLeft)}
+            {test.durationMinutes == null ? 'Không giới hạn' : formatTimer(timeLeft)}
           </div>
           <button
             onClick={handleExit}
@@ -356,10 +355,10 @@ export default function ListeningExamPage() {
         <aside className="border rounded-lg bg-white p-5 flex flex-col gap-4 h-fit sticky top-24">
           <div className="text-center pb-3 border-b">
             <span className="text-xs text-gray-500">
-              {timeLimitSeconds === null ? 'Thời gian' : 'Thời gian còn lại'}
+              {test.durationMinutes == null ? 'Thời gian' : 'Thời gian còn lại'}
             </span>
             <div className="text-2xl font-bold text-[#062962]">
-              {timeLimitSeconds === null ? 'Không giới hạn' : formatTimer(timeLeft)}
+              {test.durationMinutes == null ? 'Không giới hạn' : formatTimer(timeLeft)}
             </div>
           </div>
 

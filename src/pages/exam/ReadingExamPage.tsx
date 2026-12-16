@@ -76,9 +76,7 @@ export default function ReadingExamPage() {
         const contentRes: any = await attemptService.getExamContent(currentAttemptId);
         const data = contentRes.data || contentRes;
         const testData = contentRes.data?.test || contentRes.test;
-        const durationMinutes = startData.durationMinutes !== undefined
-          ? startData.durationMinutes
-          : data.durationMinutes ?? testData?.durationMinutes ?? 60;
+        const durationMinutes = startData.durationMinutes ?? null;
         setTest({ ...testData, durationMinutes });
         setElapsedSeconds(data.timeSpentSeconds ?? 0);
 
@@ -115,7 +113,7 @@ export default function ReadingExamPage() {
   }, [attemptId]);
 
   useEffect(() => {
-    if (!attemptId || !test || test.durationMinutes === null || timeLeft <= 0) return;
+    if (!attemptId || !test || test.durationMinutes == null || timeLeft <= 0) return;
     const timer = setInterval(() => setTimeLeft((seconds) => Math.max(0, seconds - 1)), 1000);
     return () => clearInterval(timer);
   }, [attemptId, timeLeft, test?.durationMinutes]);
@@ -203,14 +201,14 @@ export default function ReadingExamPage() {
           <h1 className="text-xl font-bold text-gray-900">{test.title}</h1>
           <p className="text-xs text-gray-500">
             IELTS Academic · Reading · {parts.length} Passages ·{' '}
-            {test.durationMinutes === null
+            {test.durationMinutes == null
               ? 'Không giới hạn'
               : formatTimer(test.durationMinutes * 60)}
           </p>
         </div>
         <div className="flex items-center gap-4">
           <div className="text-xl font-bold text-[#062962] tabular-nums">
-            {test.durationMinutes === null ? 'Không giới hạn' : formatTimer(timeLeft)}
+            {test.durationMinutes == null ? 'Không giới hạn' : formatTimer(timeLeft)}
           </div>
           <button
             onClick={handleExit}
@@ -371,10 +369,10 @@ export default function ReadingExamPage() {
         <aside className="border rounded-lg bg-white p-5 flex flex-col gap-4 h-fit sticky top-24">
           <div className="text-center pb-3 border-b">
             <span className="text-xs text-gray-500">
-              {test.durationMinutes === null ? 'Thời gian' : 'Thời gian còn lại'}
+              {test.durationMinutes == null ? 'Thời gian' : 'Thời gian còn lại'}
             </span>
             <div className="text-2xl font-bold text-[#062962]">
-              {test.durationMinutes === null ? 'Không giới hạn' : formatTimer(timeLeft)}
+              {test.durationMinutes == null ? 'Không giới hạn' : formatTimer(timeLeft)}
             </div>
           </div>
 

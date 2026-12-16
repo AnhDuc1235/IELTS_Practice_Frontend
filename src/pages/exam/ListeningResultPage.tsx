@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
-import { ArrowLeft, Check, X, RotateCcw } from 'lucide-react';
+import { useParams, Link } from 'react-router-dom';
+import { ArrowLeft, Check, Eye, X, RotateCcw } from 'lucide-react';
 import attemptService from '@/services/attemptService';
 
 interface ResultQuestionItem {
@@ -14,18 +14,37 @@ interface ResultQuestionItem {
   isAnswered: boolean;
 }
 
+function getQuestionElementId(question: Pick<ResultQuestionItem, 'qNo' | 'partNo'>) {
+  return `question-${question.partNo}-${question.qNo}`;
+}
+
 export default function ListeningResultPage() {
   const { attemptId } = useParams();
-  const navigate = useNavigate();
   const [results, setResults] = useState<ResultQuestionItem[]>([]);
   const [bandScore, setBandScore] = useState('--');
-  const [accuracyVal, setAccuracyVal] = useState(0);
   const [timeSpentText, setTimeSpentText] = useState('--:--');
   const [testTitle, setTestTitle] = useState('Listening Test');
   const [category, setCategory] = useState('');
   const [testId, setTestId] = useState('1');
-  const [selectedPartFilter, setSelectedPartFilter] = useState<number | 'ALL'>('ALL');
+  const [selectedPart, setSelectedPart] = useState<number | null>(null);
+  const [pendingQuestionId, setPendingQuestionId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+
+  const partNumbers = Array.from(new Set(results.map((question) => question.partNo))).sort(
+    (a, b) => a - b,
+  );
+  const activePartNo = partNumbers.find((partNo) => partNo === selectedPart) ?? partNumbers[0];
+  const displayQuestions =
+    activePartNo === undefined
+      ? []
+      : results.filter((question) => question.partNo === activePartNo);
+
+  useEffect(() => {
+    if (!pendingQuestionId) return;
+
+    document.getElementById(pendingQuestionId)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setPendingQuestionId(null);
+  }, [pendingQuestionId, selectedPart]);
 
   // Lấy kết quả từ API (GET /attempts/:id/result theo api.md)
   useEffect(() => {
@@ -41,13 +60,13 @@ export default function ListeningResultPage() {
         const data = res?.data || res;
         if (data) {
           if (data.bandScore !== undefined) setBandScore(String(data.bandScore));
-          if (data.accuracy !== undefined) setAccuracyVal(Math.round(data.accuracy));
           if (data.timeSpentFormatted) setTimeSpentText(data.timeSpentFormatted);
           if (data.test?.title) setTestTitle(data.test.title);
           if (data.test?.id) setTestId(String(data.test.id));
           if (data.test?.category) setCategory(data.test.category);
-          if (Array.isArray(data.listeningQuestions)) {
-            setResults(data.listeningQuestions);
+          const questions = data.listeningQuestions ?? data.questions;
+          if (Array.isArray(questions)) {
+            setResults(questions);
           }
         }
       })
@@ -80,178 +99,183 @@ export default function ListeningResultPage() {
     );
   }
 
-  const totalQuestions = results.length;
   const correctCount = results.filter((q) => q.isCorrect).length;
-  const incorrectCount = totalQuestions - correctCount;
+  const incorrectCount = results.filter((q) => q.isAnswered && !q.isCorrect).length;
   const skippedCount = results.filter((q) => !q.isAnswered).length;
-  const partNumbers = Array.from(new Set(results.map((q) => q.partNo))).sort((a, b) => a - b);
   const categoryLabel = category === 'GENERAL_TRAINING' ? 'IELTS General Training' : category === 'ACADEMIC' ? 'IELTS Academic' : 'IELTS';
 
-  // Lọc câu theo part
-  const displayQuestions =
-    selectedPartFilter === 'ALL'
-      ? results
-      : results.filter((q) => q.partNo === selectedPartFilter);
-
   return (
-    <div className="w-full bg-[#f8fafc] py-10 min-h-screen">
-      <div className="w-full max-w-[1240px] mx-auto px-6 flex flex-col gap-8">
-        {/* Nút quay lại */}
-        <Link
-          to="/tests"
-          className="inline-flex items-center gap-2 text-xs text-[#697586] hover:text-[#062962] font-semibold transition"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          <span>Về danh sách đề thi</span>
-        </Link>
-
-        {/* Header Kết quả chuẩn Figma Q01 */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex flex-col gap-1">
-            <h1 className="text-3xl font-bold text-[#062962]">
-              Kết quả bài thi Listening
-            </h1>
-            <p className="text-sm text-[#697586]">
-              {categoryLabel} · {testTitle}
-            </p>
+    <div className="min-h-screen bg-gray-50">
+      <div className="mx-auto max-w-6xl px-4 py-5 lg:py-8">
+        <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="text-sm text-gray-500">Kết quả bài thi Listening · {categoryLabel}</p>
+            <h1 className="mt-1 text-xl font-bold text-gray-800 sm:text-2xl">{testTitle}</h1>
           </div>
-
-          <button
-            type="button"
-            onClick={() => navigate(`/exam/listening?testId=${testId}`)}
-            className="h-10 px-4 bg-[#062962] hover:bg-[#0b3b84] text-white rounded-[6px] text-sm font-semibold transition cursor-pointer flex items-center gap-2"
+          <Link
+            to="/tests"
+            className="flex w-fit items-center gap-2 rounded-xl border border-gray-300 bg-white px-4 py-2 text-sm hover:bg-gray-100"
           >
-            <RotateCcw className="w-4 h-4" />
-            <span>Làm lại bài thi</span>
-          </button>
+            <ArrowLeft size={16} /> Quay lại thư viện
+          </Link>
         </div>
 
-        {/* Card Thống kê điểm số tổng kết */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          <div className="bg-white border border-[#dfe5ee] rounded-[10px] p-5 shadow-xs flex flex-col gap-1">
-            <span className="text-xs text-[#697586] font-medium">Band Score</span>
-            <span className="text-3xl font-extrabold text-[#062962]">{bandScore}</span>
-            <span className="text-[11px] text-emerald-600 font-semibold">IELTS Listening Band</span>
+        <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          <div className="min-h-28 rounded-2xl border border-gray-200 bg-[#062962] p-5 text-center flex flex-col items-center justify-center">
+            <p className="text-sm text-white">Band Score</p>
+            <p className="mt-3 text-3xl font-bold text-white">Band {bandScore}</p>
           </div>
-
-          <div className="bg-white border border-[#dfe5ee] rounded-[10px] p-5 shadow-xs flex flex-col gap-1">
-            <span className="text-xs text-[#697586] font-medium">Độ chính xác</span>
-            <span className="text-3xl font-extrabold text-[#202d40]">{accuracyVal}%</span>
-            <span className="text-[11px] text-[#697586]">
-              {correctCount}/{totalQuestions} câu đúng
-            </span>
+          <div className="min-h-28 rounded-2xl border border-gray-200 bg-white p-5 text-center flex flex-col items-center justify-center">
+            <p className="text-sm text-gray-500">Câu đúng</p>
+            <p className="mt-3 text-3xl font-bold text-green-600">{correctCount}</p>
           </div>
-
-          <div className="bg-white border border-[#dfe5ee] rounded-[10px] p-5 shadow-xs flex flex-col gap-1">
-            <span className="text-xs text-[#697586] font-medium">Thời gian hoàn thành</span>
-            <span className="text-3xl font-extrabold text-[#202d40]">{timeSpentText}</span>
-            <span className="text-[11px] text-[#697586]">Thời gian làm bài</span>
+          <div className="min-h-28 rounded-2xl border border-gray-200 bg-white p-5 text-center flex flex-col items-center justify-center">
+            <p className="text-sm text-gray-500">Câu sai</p>
+            <p className="mt-3 text-3xl font-bold text-red-600">{incorrectCount}</p>
           </div>
-
-          <div className="bg-white border border-[#dfe5ee] rounded-[10px] p-5 shadow-xs flex flex-col gap-1">
-            <span className="text-xs text-[#697586] font-medium">Số câu sai</span>
-            <span className="text-3xl font-extrabold text-[#c23f45]">{incorrectCount}</span>
-            <span className="text-[11px] text-[#697586]">câu chưa chính xác</span>
+          <div className="min-h-28 rounded-2xl border border-gray-200 bg-white p-5 text-center flex flex-col items-center justify-center">
+            <p className="text-sm text-gray-500">Chưa trả lời</p>
+            <p className="mt-3 text-3xl font-bold text-gray-600">{skippedCount}</p>
+          </div>
+          <div className="min-h-28 rounded-2xl border border-gray-200 bg-white p-5 text-center flex flex-col items-center justify-center">
+            <p className="text-sm text-gray-500">Thời gian làm bài</p>
+            <p className="mt-3 text-2xl font-bold text-[#062962]">{timeSpentText}</p>
           </div>
         </div>
 
-        {/* Card Chi tiết đáp án */}
-        <div className="bg-white border border-[#dfe5ee] rounded-[10px] overflow-hidden shadow-xs flex flex-col">
-          {/* Bộ lọc Part */}
-          <div className="p-6 border-b border-[#dfe5ee] flex flex-wrap items-center justify-between gap-4">
-            <h2 className="text-lg font-bold text-[#202d40]">
-              Chi tiết câu trả lời & Giải thích
-            </h2>
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_280px]">
+          <section className="min-w-0 rounded-2xl border border-gray-200 bg-white p-4 sm:p-5">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-lg font-bold text-gray-800">Chi tiết đáp án các câu hỏi</h2>
+              <div className="flex gap-3 text-xs text-gray-500">
+                <span className="flex items-center gap-1">
+                  <Check size={14} className="text-green-600" /> Đúng
+                </span>
+                <span className="flex items-center gap-1">
+                  <X size={14} className="text-red-500" /> Sai
+                </span>
+                <span className="flex items-center gap-1">
+                  <X size={14} className="text-gray-400" /> Bỏ qua
+                </span>
+              </div>
+            </div>
 
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setSelectedPartFilter('ALL')}
-                className={`px-3 py-1.5 rounded-[6px] text-xs font-semibold cursor-pointer ${selectedPartFilter === 'ALL'
-                    ? 'bg-[#062962] text-white'
-                    : 'bg-[#f1f5fb] text-[#202d40] hover:bg-gray-200'
-                  }`}
-              >
-                Tất cả ({results.length})
-              </button>
-              {[1, 2, 3, 4].map((p) => (
-                <button
-                  key={p}
-                  type="button"
-                  onClick={() => setSelectedPartFilter(p)}
-                  className={`px-3 py-1.5 rounded-[6px] text-xs font-semibold cursor-pointer ${selectedPartFilter === p
-                      ? 'bg-[#062962] text-white'
-                      : 'bg-[#f1f5fb] text-[#202d40] hover:bg-gray-200'
+            {partNumbers.length > 0 && (
+              <div className="mb-4 flex flex-wrap gap-2">
+                {partNumbers.map((partNo) => (
+                  <button
+                    key={partNo}
+                    type="button"
+                    aria-pressed={partNo === activePartNo}
+                    onClick={() => setSelectedPart(partNo)}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                      partNo === activePartNo
+                        ? 'bg-[#062962] text-white'
+                        : 'border border-gray-300 bg-white text-gray-600 hover:bg-gray-100'
                     }`}
+                  >
+                    Part {partNo}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {isLoading && <p className="py-4 text-sm text-gray-500">Đang tải chi tiết đáp án...</p>}
+            {!isLoading && results.length === 0 && (
+              <p className="py-4 text-sm text-gray-500">Bài thi đã được ghi nhận và nộp thành công.</p>
+            )}
+
+            <div className="divide-y divide-gray-200">
+              {displayQuestions.map((question) => {
+                const isSkipped = !question.isAnswered;
+                return (
+                  <div
+                    key={getQuestionElementId(question)}
+                    id={getQuestionElementId(question)}
+                    className="scroll-mt-24 py-4 first:pt-0"
+                  >
+                    <div className="flex items-start gap-3">
+                      <span
+                        className={`shrink-0 pt-0.5 ${
+                          question.isCorrect ? 'text-green-600' : isSkipped ? 'text-gray-400' : 'text-red-500'
+                        }`}
+                      >
+                        {question.isCorrect ? <Check size={18} /> : <X size={18} />}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-medium text-gray-800">
+                          Câu {question.qNo}. {question.questionSummary}
+                        </p>
+                        <p className="mt-1 text-xs text-gray-500">
+                          Part {question.partNo} · {question.questionType}
+                        </p>
+                        <div className="mt-2 flex flex-wrap items-center gap-4 text-sm">
+                          <span>
+                            <span className="text-gray-500">Bạn chọn:</span>{' '}
+                            <strong className={isSkipped ? 'text-gray-400 italic' : 'text-gray-800'}>
+                              {isSkipped ? '(Chưa trả lời)' : question.userAnswer}
+                            </strong>
+                          </span>
+                          {!question.isCorrect && question.correctAnswer && (
+                            <span>
+                              <span className="text-gray-500">Đáp án đúng:</span>{' '}
+                              <strong className="text-green-600">{question.correctAnswer}</strong>
+                            </span>
+                          )}
+                          <span
+                            className={`font-semibold ${
+                              question.isCorrect ? 'text-green-600' : isSkipped ? 'text-gray-500' : 'text-red-500'
+                            }`}
+                          >
+                            {question.isCorrect ? 'Lựa chọn đúng' : isSkipped ? 'Bỏ qua' : 'Lựa chọn sai'}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          <aside className="h-fit rounded-2xl border border-gray-200 bg-white p-4">
+            <h3 className="mb-3 font-bold text-gray-800">Danh sách câu hỏi</h3>
+            <div className="grid grid-cols-5 gap-2 sm:grid-cols-8 lg:grid-cols-5">
+              {results.map((question) => (
+                <button
+                  key={getQuestionElementId(question)}
+                  type="button"
+                  aria-label={`Đi đến câu ${question.qNo}, Part ${question.partNo}`}
+                  onClick={() => {
+                    setSelectedPart(question.partNo);
+                    setPendingQuestionId(getQuestionElementId(question));
+                  }}
+                  className={`aspect-square flex cursor-pointer items-center justify-center rounded-lg border text-xs font-medium transition hover:ring-2 hover:ring-[#062962] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#062962] ${
+                    question.isCorrect
+                      ? 'border-green-200 bg-green-100 text-green-700'
+                      : question.isAnswered
+                        ? 'border-red-200 bg-red-100 text-red-600'
+                        : 'border-gray-200 text-gray-500'
+                  }`}
                 >
-                  Part {p}
+                  {question.qNo}
                 </button>
               ))}
             </div>
-          </div>
 
-          {/* Bảng danh sách câu */}
-          <div className="divide-y divide-[#dfe5ee]">
-            {displayQuestions.map((q) => (
-              <div
-                key={q.qNo}
-                className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-[#f8fafc] transition"
-              >
-                <div className="flex items-start gap-4">
-                  <span
-                    className={`text-sm font-bold shrink-0 pt-0.5 ${q.isCorrect ? 'text-emerald-700' : 'text-red-600'
-                      }`}
-                  >
-                    {q.qNo}.
-                  </span>
-
-                  <div className="flex flex-col gap-1">
-                    <span className="text-[11px] font-semibold text-[#697586] uppercase tracking-wide">
-                      Part {q.partNo} · {q.questionType}
-                    </span>
-                    <span className="text-sm font-medium text-[#202d40]">
-                      {q.questionSummary}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-6 sm:justify-end shrink-0 pl-11 sm:pl-0">
-                  <div className="flex flex-col text-xs text-right">
-                    <span className="text-[#697586]">Bạn chọn:</span>
-                    <span
-                      className={`font-semibold ${q.isCorrect ? 'text-emerald-700' : !q.isAnswered ? 'text-gray-400 italic' : 'text-red-600 line-through'
-                        }`}
-                    >
-                      {q.userAnswer ? q.userAnswer : '(Bỏ qua)'}
-                    </span>
-                  </div>
-
-                  {(!q.isCorrect) && (
-                    <div className="flex flex-col text-xs text-right">
-                      <span className="text-[#697586]">Đáp án đúng:</span>
-                      <span className="font-semibold text-emerald-700">
-                        {q.correctAnswer}
-                      </span>
-                    </div>
-                  )}
-
-                  <div className="w-6 flex justify-center">
-                    {q.isCorrect ? (
-                      <Check className="w-5 h-5 text-emerald-600" />
-                    ) : (
-                      <X className={`w-5 h-5 ${q.isAnswered ? 'text-red-500' : 'text-gray-400'}`} />
-                    )}
-                  </div>
-                </div>
-              </div>
-            ))}
-
-            {displayQuestions.length === 0 && (
-              <div className="py-16 text-center text-sm text-[#697586]">
-                Chưa có dữ liệu bài làm hoặc đang tải kết quả từ máy chủ...
-              </div>
-            )}
-          </div>
+            <Link
+              to={`/review/${attemptId}`}
+              className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-[#062962] px-4 py-3 text-sm font-medium text-white hover:bg-[#041f49]"
+            >
+              <Eye size={16} /> Xem giải thích chi tiết
+            </Link>
+            <Link
+              to={`/exam/listening?testId=${testId}`}
+              className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-gray-300 px-4 py-3 text-sm font-medium hover:bg-gray-100"
+            >
+              <RotateCcw size={16} /> Làm lại bài thi
+            </Link>
+          </aside>
         </div>
       </div>
     </div>
